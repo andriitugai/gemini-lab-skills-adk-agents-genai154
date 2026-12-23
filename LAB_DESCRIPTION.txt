@@ -1,0 +1,397 @@
+Task 1. Set up and create your ADK agent with inline skills
+In this task, you configure Cloud Shell Terminal and Cloud Shell Editor as your development environment in Google Cloud, and then create an ADK agent with an inline skill. An inline skill is the simplest skill pattern: a Python object with a name, description, and instructions defined directly inside your agent code, making it ideal for small, stable rules that rarely change.
+
+Verify Agent Platform API availability
+In this lab environment, the Agent Platform API (aiplatform.googleapis.com), Cloud Storage API, and Telemetry API are enabled by default. In your own Google Cloud project, you can enable them by navigating to Navigation menu > Agent Platform in the Google Cloud console.
+
+Prepare a Cloud Shell Editor tab
+Click Activate Cloud Shell (Activate Cloud Shell) in the Google Cloud console title bar.
+
+Note: Alternatively, select the console browser tab and press G then S to open the Cloud Shell terminal.
+Click Continue.
+
+When prompted to authorize Cloud Shell, click Authorize.
+
+In the upper right corner of the Cloud Shell Terminal panel, click the Open in new window button Open in new window button.
+
+Click the Open Editor pencil icon (Edit pencil icon) at the top of the pane to view files.
+
+At the top of the left-hand navigation menu, click the Explorer icon (Explorer icon) to open your file explorer.
+
+Click the Open Folder button.
+
+In the Open Folder dialog that opens, click OK to select your Qwiklab student account's home folder.
+
+Close any additional tutorial or Gemini panels that appear on the right side of the screen to save more of your window for your code editor.
+
+Throughout the rest of this lab, you can work in this window as your IDE with the Cloud Shell Editor and Cloud Shell Terminal.
+
+Create your ADK agent with inline skills
+In Cloud Shell Terminal, use adk create to scaffold a new agent named seo_skills_agent:
+
+adk create seo_skills_agent
+Copied!
+Respond to the interactive prompts as follows:
+
+To select the default model for the root agent, enter 1 and press ENTER (you configure the exact model ID in agent.py in a later step).
+To select Vertex AI (Agent Platform) as the model provider, enter 2 and press ENTER.
+To accept the default GCP Project ID, press ENTER.
+For Enter Google Cloud region, enter global and press ENTER.
+Note: Entering global sets GOOGLE_CLOUD_LOCATION=global inside ~/seo_skills_agent/.env. Pinning GOOGLE_CLOUD_LOCATION=global ensures that ADK Gemini model requests route to the global endpoint and avoid 404 NOT_FOUND errors across multi-region lab assignments. Your regional Cloud Storage bucket and Skills Registry continue using your assigned lab region ({{{project_0.default_region | REGION}}}).
+Expected output:
+
+The CLI creates the ~/seo_skills_agent directory with the following structure:
+
+├── .env
+├── .gitignore
+├── __init__.py
+└── agent.py
+In the Cloud Shell toolbar, click Open Editor to switch to Cloud Shell Editor.
+
+In the file explorer, open seo_skills_agent/agent.py.
+
+Replace the existing imports in agent.py with the ADK agent, skill loader, model, and toolset imports:
+
+import pathlib
+import sys
+from google.adk import Agent
+from google.adk.skills import load_skill_from_dir, models
+from google.adk.tools.skill_toolset import SkillToolset
+Copied!
+Add an inline seo_skill object that evaluates blog posts against an SEO optimization checklist:
+
+seo_skill = models.Skill(
+    frontmatter=models.Frontmatter(
+        name="seo-checklist",
+        description=(
+            "SEO optimization checklist for blog posts. Covers title tags,"
+            " meta descriptions, heading structure, keyword placement,"
+            " and readability best practices."
+        ),
+    ),
+    instructions=(
+        "When optimizing a blog post for SEO, check each item:\n\n"
+        "1. **Title**: 50-60 chars, primary keyword near the start\n"
+        "2. **Meta description**: 150-160 chars, includes a call-to-action\n"
+        "3. **Headings**: H2/H3 hierarchy, keywords in 2-3 headings\n"
+        "4. **First paragraph**: Primary keyword in first 100 words\n"
+        "5. **Keyword density**: 1-2%, never forced or awkward\n"
+        "6. **Paragraphs**: 2-3 sentences max, use bullet lists often\n"
+        "7. **Links**: 2-3 internal + 3-5 external to authoritative sources\n"
+        "8. **Images**: Alt text with keywords, compressed, descriptive names\n"
+        "9. **URL slug**: Short, keyword-rich, hyphenated\n\n"
+        "Review the content against each item and suggest specific improvements."
+    ),
+)
+Copied!
+Wrap seo_skill inside a SkillToolset so the ADK agent can discover and invoke it on demand:
+
+skill_toolset = SkillToolset(
+    skills=[
+        seo_skill
+    ]
+)
+Copied!
+Update root_agent to use the lab's Gemini Flash model (gemini-3.8-flash) and attach skill_toolset:
+
+root_agent = Agent(
+    model="gemini-3.8-flash",
+    name="blog_skills_agent",
+    description="A blog-writing agent powered by reusable skills.",
+    instruction=(
+        "You are a blog-writing assistant with specialized skills.\n\n"
+        "You have one skill available:\n"
+        "- **seo-checklist**: SEO optimization rules (load for SEO review)\n\n"
+        "Always explain which skill you're using and why."
+    ),
+    tools=[skill_toolset],
+)
+Copied!
+In this configuration, SkillToolset injects only the lightweight frontmatter metadata (name and description) into the agent's initial context. When a prompt requires SEO analysis, the agent invokes load_skill to pull the full instructions text on demand.
+
+In the Cloud Shell toolbar, click Open Terminal.
+
+Run the following command to navigate to your home directory:
+
+cd ~
+Copied!
+Launch the ADK Dev UI with flags that enable the FastAPI web server, allow queries from the Cloud Shell web preview domain, and reload agents automatically when files change:
+
+adk web \
+--allow_origins "regex:https://.*\.cloudshell\.dev" \
+--reload_agents
+Copied!
+If prompted Enable telemetry? [Y/n]: on the first run, enter Y (or n) and press ENTER.
+
+Expected output:
+
+INFO:     Started server process [2434]
+INFO:     Waiting for application startup.
++-----------------------------------------------------------------------------+
+| ADK Web Server started                                                      |
+|                                                                             |
+| For local testing, access at http://127.0.0.1:8000.                         |
++-----------------------------------------------------------------------------+
+
+INFO: Application startup complete.
+INFO: Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
+The terminal displays the local ADK Dev UI URL.
+
+Click the http://127.0.0.1:8000 link in the terminal output to open the ADK Dev UI in a new browser tab.
+
+From the Select an agent menu, select seo_skills_agent.
+
+In the chat input box, enter the following prompt to test the inline SEO skill:
+
+Can you review the following post for SEO-optimization?
+
+##  Getting Started with Kubernetes
+
+Kubernetes, often abbreviated as K8s, is an open-source container orchestration platform designed to automate the deployment, scaling, and management of containerized applications.
+
+In today's cloud-native landscape, understanding Kubernetes is becoming increasingly essential for developers and operations teams alike. To begin your Kubernetes journey, it's crucial to grasp fundamental concepts such as Pods, Deployments, Services, and Namespaces.
+
+Experiment with deploying a simple application, exposing it as a service, and scaling it up and down. Embrace the learning process, and soon you'll be harnessing the full power of Kubernetes to deploy resilient and scalable applications.
+Copied!
+Verify that the agent loads the seo-checklist skill and provides targeted SEO recommendations across the checklist items.
+
+To verify that the agent handles unsupported capabilities gracefully, enter the following prompt in the chat input box:
+
+Can you use your video-editing skill to create a thumbnail?
+Copied!
+The agent responds that it does not have a video-editing skill and lists only the capabilities exposed through SkillToolset.
+
+Task 2. Add file-based skills to your agent
+Inline skills work well for compact checklists. However, when a skill requires detailed reference documents such as a style guide or an API specification, storing the skill in a directory keeps instructions modular and easy to maintain.
+
+In this task, you download pre-created file-based skills from Cloud Storage and load the blog-writer skill into your agent. A file-based skill resides in its own directory containing a SKILL.md file (YAML frontmatter followed by Markdown instructions) and optional references/, assets/, and scripts/ subdirectories:
+
+skills/blog-writer/
+├── SKILL.md           # L2: Instructions
+└── references/
+    └── style-guide.md # L3: Loaded on demand
+Switch to Cloud Shell Terminal and press CTRL+C to stop the ADK Dev UI.
+
+Run the following command in Cloud Shell Terminal to copy the starter skill directories from your pre-provisioned Cloud Storage bucket into seo_skills_agent:
+
+gcloud storage cp -r gs://qwiklabs-gcp-03-72bca0dfaebd-bucket/* seo_skills_agent
+Copied!
+The command downloads both skills/blog-writer/ and skills/content-research-writer/ into ~/seo_skills_agent/skills/.
+
+Switch to Cloud Shell Editor and open seo_skills_agent/agent.py.
+
+Immediately after the seo_skill definition, add a helper function to load directory-based skills from the skills/ folder:
+
+SKILLS_PATH = pathlib.Path(__file__).parent / "skills"
+
+def _load_skill(name: str):
+    path = SKILLS_PATH / name
+    if not path.exists():
+        print(f"Warning: Skill directory '{name}' not found at {path}", file=sys.stderr)
+    return load_skill_from_dir(path)
+Copied!
+Add the following line after _load_skill in agent.py to load the blog-writer skill:
+
+blog_writer_skill = _load_skill("blog-writer")
+Copied!
+Replace the existing skill_toolset definition with the following to register both seo_skill and blog_writer_skill:
+
+skill_toolset = SkillToolset(
+    skills=[
+        seo_skill,
+        blog_writer_skill,
+    ]
+)
+Copied!
+Switch to Cloud Shell Terminal and restart the ADK Dev UI:
+
+adk web \
+--allow_origins "regex:https://.*\.cloudshell\.dev" \
+--reload_agents
+Copied!
+Open the ADK Dev UI link in your browser and select seo_skills_agent.
+
+In the chat input box, enter the following prompt to test both blog-writer and seo-checklist:
+
+Use your blog-writer skill to write a short post about Python async programming. Then reflect on that post using your seo-checklist skill.
+Copied!
+Verify in the ADK Dev UI event trace that the agent loads blog-writer (Level 2), fetches references/style-guide.md via load_skill_resource (Level 3), drafts the post, and then loads seo-checklist to review it. This progressive disclosure pattern prevents unused reference guides from consuming context tokens on unrelated turns.
+
+Assessment Completed!
+Download starter skills from Cloud Storage bucket.
+Assessment Completed!
+Task 3. Implement a meta-skill to generate new skills
+In this task, you add a skill-creator meta-skill to your agent. A meta-skill teaches the agent how to author new ADK-compliant skill definitions on demand by combining procedural instructions with embedded specification references.
+
+Switch to Cloud Shell Terminal and press CTRL+C to stop the ADK Dev UI.
+
+Switch to Cloud Shell Editor and open seo_skills_agent/agent.py.
+
+After the blog_writer_skill definition, add the skill_creator skill:
+
+skill_creator = models.Skill(
+    frontmatter=models.Frontmatter(
+        name="skill-creator",
+        description=(
+            "Creates new ADK-compatible skill definitions from requirements."
+            " Generates complete SKILL.md files following the Agent Skills"
+            " specification at agentskills.io."
+        ),
+    ),
+    instructions=(
+        "When asked to create a new skill, generate a complete SKILL.md file.\n\n"
+        "Read `references/skill-spec.md` for the format specification.\n"
+        "Read `references/example-skill.md` for a working example.\n\n"
+        "Follow these rules:\n"
+        "1. Name must be kebab-case, max 64 characters\n"
+        "2. Description must be under 1024 characters\n"
+        "3. Instructions should be clear, step-by-step\n"
+        "4. Reference files in references/ for detailed domain knowledge\n"
+        "5. Keep SKILL.md under 500 lines — put details in references/\n"
+        "6. Output the complete file content the user can save directly\n"
+    ),
+    resources=models.Resources(
+        references={
+            "skill-spec.md": (
+                "# Agent Skills Specification (agentskills.io)\n\n"
+                "## SKILL.md Format\n"
+                "Every skill directory must contain a SKILL.md file.\n\n"
+                "### Frontmatter (YAML)\n"
+                "```yaml\n"
+                "---\n"
+                "name: my-skill-name          # kebab-case, max 64 chars\n"
+                "description: What this skill does.  # max 1024 chars\n"
+                "---\n"
+                "```\n\n"
+                "### Body (Markdown)\n"
+                "The body contains the skill instructions. Write clear,\n"
+                "step-by-step instructions the agent will follow.\n\n"
+                "### Directory Structure\n"
+                "```\n"
+                "my-skill-name/\n"
+                "  SKILL.md           # Required: metadata + instructions\n"
+                "  references/        # Optional: detailed reference docs\n"
+                "  assets/            # Optional: templates, data files\n"
+                "  scripts/           # Optional: executable scripts\n"
+                "```\n\n"
+                "### Key Rules\n"
+                "- Directory name MUST match the `name` field in frontmatter\n"
+                "- Name must be kebab-case: ^[a-z0-9]+(-[a-z0-9]+)*$\n"
+                "- Description is what the LLM uses to decide when to load the skill\n"
+                "- Keep instructions actionable — tell the agent WHAT to do\n"
+                "- Use `load_skill_resource` references for detailed docs\n"
+            ),
+            "example-skill.md": (
+                "# Example: Code Review Skill\n\n"
+                "```markdown\n"
+                "---\n"
+                "name: code-review\n"
+                "description: Reviews Python code for correctness, style, "
+                "and performance. Checks for common bugs, PEP 8 compliance, "
+                "and suggests optimizations.\n"
+                "---\n\n"
+                "# Code Review Instructions\n\n"
+                "When asked to review code:\n\n"
+                "## Step 1: Read the Guidelines\n"
+                "Use `load_skill_resource` to read `references/review-checklist.md`.\n\n"
+                "## Step 2: Analyze\n"
+                "Check the code against each item in the checklist.\n\n"
+                "## Step 3: Report\n"
+                "Provide findings organized by severity:\n"
+                "- **Critical**: Bugs, security issues\n"
+                "- **Warning**: Style violations, performance concerns\n"
+                "- **Info**: Suggestions for improvement\n"
+                "```\n"
+            ),
+        }
+    ),
+)
+Copied!
+Update skill_toolset to include skill_creator:
+
+skill_toolset = SkillToolset(
+    skills=[
+        seo_skill,
+        blog_writer_skill,
+        skill_creator,
+    ]
+)
+Copied!
+Update root_agent so its system instructions describe all three skills and when to load reference resources:
+
+root_agent = Agent(
+    model="gemini-3.8-flash",
+    name="blog_skills_agent",
+    description="A blog-writing agent powered by reusable skills.",
+    instruction=(
+        "You are a blog-writing assistant with specialized skills.\n\n"
+        "You have three skills available:\n"
+        "- **seo-checklist**: SEO optimization rules (load for SEO review)\n"
+        "- **blog-writer**: Writing structure and style guide (load for writing)\n"
+        "- **skill-creator**: Generate new skill definitions (load to create skills)\n\n"
+        "When the user asks you to write, research, or optimize a blog post:\n"
+        "1. Load the relevant skill(s) to get detailed instructions\n"
+        "2. Use `load_skill_resource` to access reference materials\n"
+        "3. Follow the skill's step-by-step instructions\n"
+        "4. Apply multiple skills together when appropriate\n\n"
+        "When the user asks you to create a new skill:\n"
+        "1. Load the skill-creator skill\n"
+        "2. Read the specification and example references\n"
+        "3. Generate a complete SKILL.md that follows the spec\n\n"
+        "Always explain which skill you're using and why."
+    ),
+    tools=[skill_toolset],
+)
+Copied!
+Switch to Cloud Shell Terminal and restart the ADK Dev UI:
+
+adk web \
+--allow_origins "regex:https://.*\.cloudshell\.dev" \
+--reload_agents
+Copied!
+Open the ADK Dev UI and start a new session.
+
+In the chat input box, enter the following prompt to test skill_creator:
+
+I need a new skill for reviewing Python code for security vulnerabilities. Can you create content for a SKILL.md?
+Copied!
+Verify that the agent retrieves references/skill-spec.md and references/example-skill.md and outputs a complete SKILL.md file with valid kebab-case YAML frontmatter and actionable instructions.
+
+Task 4. Publish skills to the Skills Registry
+The Skills Registry on Gemini Enterprise Agent Platform provides a secure, private, low-latency repository for sharing and discovering agent skills across your organization. Each registered skill packages structural instructions, reference documentation, and optional scripts in a validated archive.
+
+In this task, you package the content-research-writer skill directory as a base64-encoded ZIP archive and publish it to the regional Skills Registry REST API.
+
+Switch to Cloud Shell Terminal and press CTRL+C to stop the ADK Dev UI.
+
+Package the content-research-writer skill directory into skill.zip:
+
+zip -r skill.zip seo_skills_agent/skills/content-research-writer/ && base64 -w 0 -i skill.zip
+Copied!
+Store the single-line base64-encoded archive in the ZIP_BASE64 environment variable:
+
+ZIP_BASE64=$(base64 -i skill.zip | tr -d '\n')
+Copied!
+Send a POST request to the Agent Platform Skills Registry API to register the content-research-writer skill in your lab region:
+
+curl -X POST \
+  -H "Authorization: Bearer $(gcloud auth application-default print-access-token)" \
+  -H "Content-Type: application/json" \
+  -d "{
+    \"displayName\": \"Content research writer\",
+    \"description\": \"Content research and SEO writing methodology. Guides the agent through topic research, keyword identification, competitive analysis, and writing SEO-optimized content that ranks well and provides genuine value to readers.\",
+    \"zippedFilesystem\": \"$ZIP_BASE64\"
+  }" \
+  "https://us-west1-aiplatform.googleapis.com/v1beta1/projects/qwiklabs-gcp-03-72bca0dfaebd/locations/us-west1/skills?skillId=content-research-writer"
+Copied!
+The API returns a JSON long-running operation object while the backend validates the SKILL.md frontmatter and archive structure.
+
+Wait a few seconds, and then run the following command to list all skills in your regional Skills Registry and confirm publication:
+
+curl -X GET \
+  -H "Authorization: Bearer $(gcloud auth application-default print-access-token)" \
+  "https://us-west1-aiplatform.googleapis.com/v1beta1/projects/qwiklabs-gcp-03-72bca0dfaebd/locations/us-west1/skills"
+Copied!
+Verify that the JSON response includes the content-research-writer skill resource under projects/qwiklabs-gcp-03-72bca0dfaebd/locations/us-west1/skills/content-research-writer.
+
+Review the Skills Registry documentation to learn more about creating, managing, and retrieving skills.
